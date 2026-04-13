@@ -1,0 +1,19 @@
+Design process:
+
+We need to implement a running sum of incoming ASCII digits. Addition is lightweight, so using multithreading would do more hurt than help thanks to the overhead of managing synchronization.
+That said, I could optimize by having a thread managing the running additions, and another thread displaying the running sum and checking for dynamic display rate updates.
+We’ll have the running sum be in a shared atomic data variable. This will make sure we never read the data in a partially written state.
+The longest operations in this case would be receiving from the socket (syscall overhead) and checking for the validity of the incoming byte.
+To optimize for the socket, I’ll use a larger buffer to receive more data with less receives. Less syscalls + larger congestion window on average = more throughput
+But, I shouldn’t make the buffer too big, as that could cause data fragmentation which would lower throughput. Also, in an environment with limited memory, it may be undesirable to have large buffers– especially if there will be multiple instances of this process.
+I'll go with a 64 KB buffer as it aligns nicely with page sizes and is under most fragmentation thresholds.
+Another vector for optimization would be the validity check of the incoming byte. It would speed up each addition operation if we can minimize the checks and branches involved with checking validity.
+Digits 0-9 are 48-57 in ASCII
+We can subtract the incoming value by the lowest value in the range and store the result in an unsigned char to simplify the two comparisons into a single one. If a number is valid, it’ll be 9 or less.
+(incoming) - 48 = (some unsigned value)
+Too high?
+58 - 48 = 10: out of range
+Too low?
+47 - 48 = <some large number>
+Valid?
+52 - 48 = 4 (valid, is less than 9)
